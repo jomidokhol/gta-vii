@@ -4,13 +4,18 @@ export type WeatherMode = 'auto' | 'clear' | 'mist' | 'rain' | 'snow';
 export type ActiveWeather = 'clear' | 'mist' | 'rain' | 'snow';
 export type ColorGradePreset = 'natural' | 'golden' | 'nordic' | 'vivid';
 export type CameraMode = 'third' | 'first' | 'cine';
-export type PlayerMotionState = 'idle' | 'walk' | 'sprint' | 'jump' | 'fall' | 'swim' | 'glide';
+export type PlayerMotionState = 'idle' | 'walk' | 'sprint' | 'jump' | 'fall' | 'swim' | 'glide' | 'drive' | 'sail';
 export type OutfitPreset = 'terracotta' | 'fjord' | 'obsidian';
+
+export type RegionCategory = 'city' | 'town' | 'village' | 'historical' | 'jungle' | 'nature';
+export type VehicleKind = 'car' | 'rickshaw' | 'bus' | 'boat' | 'ship';
+export type InteractableKind = VehicleKind | 'home' | 'market' | 'store';
 
 export interface RegionBiomeProfile {
   id: string;
   name: string;
   country: string;
+  category: RegionCategory;
   subtitle: string;
   lat: number;
   lon: number;
@@ -33,6 +38,10 @@ export interface RegionBiomeProfile {
   defaultWeather: ActiveWeather;
   hasWaterfall: boolean;
   hasAurora: boolean;
+  hasCity: boolean;
+  hasVillage: boolean;
+  hasTrain: boolean;
+  hasMonument?: 'pyramid' | 'fort' | 'arch' | 'tower';
   wildlifeType: 'deer' | 'elk' | 'camel' | 'ibex';
 }
 
@@ -46,8 +55,7 @@ export interface WorldSettings {
   volumetricFog: boolean;
   particles: boolean;
   muted: boolean;
-  // Upgraded graphics & rendering pipeline settings
-  drawDistance: number; // meters: 180..520
+  drawDistance: number; // meters: 220..760
   lodEnabled: boolean;
   worldStreaming: boolean;
   frustumCulling: boolean;
@@ -66,6 +74,12 @@ export interface EngineStats {
   lodMid: number;
   lodLow: number;
   queuedChunks: number;
+}
+
+export interface NearbyPrompt {
+  id: string;
+  kind: InteractableKind;
+  label: string;
 }
 
 export interface HudSnapshot {
@@ -88,6 +102,9 @@ export interface HudSnapshot {
   nearWaterfall: boolean;
   inWater: boolean;
   gliding: boolean;
+  activeVehicle: VehicleKind | null;
+  nearbyPrompt: NearbyPrompt | null;
+  coins: number;
   fps: number;
   engineStats: EngineStats;
 }

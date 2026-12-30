@@ -211,7 +211,7 @@ export class AtmosphereSystem {
         }
       `,
     });
-    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(480, 32, 20), this.skyMat);
+    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1150, 32, 20), this.skyMat);
     this.skyMesh.frustumCulled = false;
     scene.add(this.skyMesh);
 

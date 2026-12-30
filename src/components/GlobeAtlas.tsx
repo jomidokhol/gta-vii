@@ -376,8 +376,13 @@ export function GlobeAtlas({
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold tracking-wide truncate">{reg.name}</span>
-              <span className="text-[10px] uppercase tracking-wider text-slate-400">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs font-semibold tracking-wide truncate">{reg.name}</span>
+                <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-[#f2d69f]">
+                  {reg.category}
+                </span>
+              </div>
+              <span className="shrink-0 text-[10px] uppercase tracking-wider text-slate-400">
                 {visited ? 'Visited' : reg.country}
               </span>
             </div>

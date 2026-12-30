@@ -36,7 +36,7 @@ export class WaterSystem {
     this.group.name = 'water-system';
 
     // 1. True Planar Reflection mirror plane directly beneath translucent water shader
-    const reflGeo = new THREE.PlaneGeometry(520, 520);
+    const reflGeo = new THREE.PlaneGeometry(1200, 1200);
     const rtSize = isSoftwareGl ? 256 : 512;
     this.reflector = new Reflector(reflGeo, {
       clipBias: 0.004,
@@ -50,7 +50,7 @@ export class WaterSystem {
     this.group.add(this.reflector);
 
     // 2. Custom GLSL translucent animated water surface (Gerstner ripples, Fresnel, sun glints, flow)
-    const waterGeo = new THREE.PlaneGeometry(520, 520, 96, 96);
+    const waterGeo = new THREE.PlaneGeometry(1200, 1200, 112, 112);
     this.waterMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,

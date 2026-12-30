@@ -3,14 +3,17 @@ import { AtmosphereSystem } from './atmosphere';
 import { SoundscapeEngine } from './audio';
 import { ExplorerCharacter } from './character';
 import { ChunkManager } from './chunkManager';
+import { CivilizationSystem } from './civilization';
 import { CinematicPostFX } from './postprocessing';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 import type {
   ActiveWeather,
   GamePhase,
   HudSnapshot,
+  NearbyPrompt,
   PlayerMotionState,
   RegionBiomeProfile,
+  VehicleKind,
   WorldSettings,
 } from './types';
 import { WaterSystem } from './water';
@@ -50,6 +53,7 @@ export class TerraEngine {
 
   // World Partitioning & Level Streaming ChunkManager
   private chunkManager: ChunkManager;
+  private civilization: CivilizationSystem;
 
   // Loop & lifecycle
   private frameId = 0;
@@ -73,7 +77,7 @@ export class TerraEngine {
     volumetricFog: true,
     particles: true,
     muted: false,
-    drawDistance: 320,
+    drawDistance: 420,
     lodEnabled: true,
     worldStreaming: true,
     frustumCulling: true,
@@ -85,6 +89,10 @@ export class TerraEngine {
   private activeWeather: ActiveWeather = LANDMARK_REGIONS[0].defaultWeather;
   private autoWeatherTimer = 28;
   private landmarksVisited = new Set<string>([LANDMARK_REGIONS[0].id]);
+  private activeVehicleId: string | null = null;
+  private activeVehicleKind: VehicleKind | null = null;
+  private nearbyPrompt: NearbyPrompt | null = null;
+  private coins = 120;
 
   // Physics state
   private playerX = 16;
@@ -133,6 +141,7 @@ export class TerraEngine {
   private onGlobeToggle: () => void;
   private onGameStart: () => void;
   private onCameraChange: (mode: WorldSettings['cameraMode']) => void;
+  private onOpenPlace: (kind: 'market' | 'store' | 'home') => void;
 
   constructor(
     container: HTMLElement,
@@ -141,6 +150,7 @@ export class TerraEngine {
     onGlobeToggle: () => void,
     onGameStart: () => void,
     onCameraChange: (mode: WorldSettings['cameraMode']) => void,
+    onOpenPlace: (kind: 'market' | 'store' | 'home') => void,
   ) {
     this.container = container;
     this.onHudUpdate = onHudUpdate;
@@ -148,6 +158,7 @@ export class TerraEngine {
     this.onGlobeToggle = onGlobeToggle;
     this.onGameStart = onGameStart;
     this.onCameraChange = onCameraChange;
+    this.onOpenPlace = onOpenPlace;
 
     this.isSoftwareGl = detectSoftwareGl();
 
@@ -170,7 +181,7 @@ export class TerraEngine {
       58,
       window.innerWidth / window.innerHeight,
       0.2,
-      620,
+      1400,
     );
 
     this.textures = createProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
@@ -181,6 +192,9 @@ export class TerraEngine {
 
     this.chunkManager = new ChunkManager(this.textures, this.isSoftwareGl);
     this.scene.add(this.chunkManager.root);
+
+    this.civilization = new CivilizationSystem();
+    this.scene.add(this.civilization.root);
 
     this.character = new ExplorerCharacter(this.textures);
     this.scene.add(this.character.root);
@@ -223,7 +237,7 @@ export class TerraEngine {
     this.atmosphere.setParticlesEnabled(next.particles);
     this.audio.setMuted(next.muted);
     this.character.setOutfit(next.outfit);
-    this.camera.far = Math.max(480, next.drawDistance + 220);
+    this.camera.far = Math.max(1350, next.drawDistance + 650);
     this.camera.updateProjectionMatrix();
     if (next.weather !== 'auto') {
       this.activeWeather = next.weather;
@@ -239,12 +253,76 @@ export class TerraEngine {
   public triggerJumpOrGlide(): void {
     if (this.phase !== 'playing') return;
     this.audio.unlock();
+    if (this.activeVehicleId) {
+      this.interact();
+      return;
+    }
     if (!this.grounded && !this.inWater && this.vy < 1.2) {
       this.gliding = !this.gliding;
       if (this.gliding) this.audio.playGliderDeploy();
     } else {
       this.jumpBuffer = 0.16;
     }
+  }
+
+  public interact(): void {
+    if (this.phase !== 'playing') return;
+    this.audio.unlock();
+    if (this.activeVehicleId) {
+      const v = this.civilization.getVehicle(this.activeVehicleId);
+      if (v) {
+        const sideOffset = v.kind === 'ship' ? 5.6 : v.kind === 'bus' ? 3.4 : 2.6;
+        const ex = v.x + Math.cos(v.yaw) * sideOffset;
+        const ez = v.z - Math.sin(v.yaw) * sideOffset;
+        const gh = this.world.groundHeightAt(ex, ez);
+        const wl = this.world.waterLevelAt(ex, ez);
+        this.playerX = ex;
+        this.playerZ = ez;
+        this.playerY = Math.max(gh, wl + 0.15) + 0.2;
+        this.vx = 0;
+        this.vy = 0;
+        this.vz = 0;
+        v.speed = 0;
+      }
+      this.activeVehicleId = null;
+      this.activeVehicleKind = null;
+      this.character.root.visible = true;
+      this.pushHudSnapshot();
+      return;
+    }
+
+    const prompt = this.civilization.findNearestInteractable(this.playerX, this.playerY, this.playerZ);
+    if (!prompt) return;
+    if (prompt.kind === 'home' || prompt.kind === 'market' || prompt.kind === 'store') {
+      this.onOpenPlace(prompt.kind);
+      return;
+    }
+
+    const veh = this.civilization.getVehicle(prompt.id);
+    if (!veh) return;
+    this.activeVehicleId = veh.id;
+    this.activeVehicleKind = veh.kind;
+    this.gliding = false;
+    this.character.root.visible = false;
+    this.camYaw = veh.yaw;
+    this.pushHudSnapshot();
+  }
+
+  public awardCoins(amount: number): void {
+    this.coins += Math.max(0, Math.round(amount));
+    this.pushHudSnapshot();
+  }
+
+  public spendCoins(amount: number): boolean {
+    if (this.coins < amount) return false;
+    this.coins -= amount;
+    this.pushHudSnapshot();
+    return true;
+  }
+
+  public refillStamina(): void {
+    this.stamina = 100;
+    this.pushHudSnapshot();
   }
 
   public cycleCameraMode(): WorldSettings['cameraMode'] {
@@ -395,10 +473,14 @@ export class TerraEngine {
     this.vx = 0;
     this.vy = 0;
     this.vz = 0;
+    this.activeVehicleId = null;
+    this.activeVehicleKind = null;
+    this.character.root.visible = true;
     this.gliding = false;
     this.stamina = 100;
 
     this.chunkManager.syncRegion(this.world);
+    this.civilization.syncRegion(this.world, this.isSoftwareGl);
     this.chunkManager.update(0.016, sp.x, sp.z, this.camera, this.world, this.settings);
     this.pushHudSnapshot();
   }
@@ -438,6 +520,10 @@ export class TerraEngine {
         const next = order[(order.indexOf(this.settings.cameraMode) + 1) % order.length];
         this.settings.cameraMode = next;
         this.onCameraChange(next);
+        return;
+      }
+      if (code === 'KeyF' && !e.repeat && this.phase === 'playing') {
+        this.interact();
         return;
       }
       if (code === 'KeyG' && !e.repeat && this.phase === 'playing' && !this.grounded && !this.inWater) {
@@ -560,6 +646,40 @@ export class TerraEngine {
     if (inputLen > 1) {
       fwd /= inputLen;
       strafe /= inputLen;
+    }
+
+    if (this.activeVehicleId) {
+      const veh = this.civilization.updateVehicle(this.activeVehicleId, dt, fwd, strafe, this.world);
+      if (veh) {
+        const prevX = this.playerX;
+        const prevZ = this.playerZ;
+        this.playerX = veh.x;
+        this.playerY = veh.y;
+        this.playerZ = veh.z;
+        this.playerYaw = veh.yaw;
+        this.vx = Math.sin(veh.yaw) * veh.speed;
+        this.vz = Math.cos(veh.yaw) * veh.speed;
+        this.vy = 0;
+        this.grounded = !veh.waterborne;
+        this.inWater = veh.waterborne;
+        this.motionState = veh.waterborne ? 'sail' : 'drive';
+        this.distanceMeters += Math.hypot(this.playerX - prevX, this.playerZ - prevZ);
+        if (!this.dragging && Math.abs(veh.speed) > 1.2) {
+          let diff = veh.yaw - this.camYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          this.camYaw += diff * Math.min(1, dt * 3.5);
+        }
+        if (veh.waterborne && Math.abs(veh.speed) > 2.2) {
+          this.stepTimer -= dt;
+          if (this.stepTimer <= 0) {
+            this.stepTimer = 0.18;
+            this.atmosphere.spawnBurst(veh.x - Math.sin(veh.yaw) * veh.halfLen, veh.y + 0.15, veh.z - Math.cos(veh.yaw) * veh.halfLen, 5, 2.2, 1.8);
+          }
+        }
+      }
+      this.nearbyPrompt = null;
+      return;
     }
 
     // Right-handed camera basis: forward = (sinY, cosY), right = forward × up = (-cosY, sinY)
@@ -737,6 +857,7 @@ export class TerraEngine {
       gap,
       this.settings.cameraMode !== 'first',
     );
+    this.nearbyPrompt = this.civilization.findNearestInteractable(this.playerX, this.playerY, this.playerZ);
   }
 
   private updateCamera(dt: number): void {
@@ -786,10 +907,11 @@ export class TerraEngine {
     }
 
     // Smooth 3rd-person damped spring camera with terrain collision clearance
-    const dist = this.gliding ? this.camDist + 3.5 : this.camDist;
+    const activeVeh = this.activeVehicleId ? this.civilization.getVehicle(this.activeVehicleId) : null;
+    const dist = activeVeh ? activeVeh.camDist : this.gliding ? this.camDist + 3.5 : this.camDist;
     const dx = -Math.sin(this.camYaw) * Math.cos(this.camPitch) * dist;
     const dz = -Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist;
-    const dy = Math.sin(this.camPitch) * dist + 2.8;
+    const dy = Math.sin(this.camPitch) * dist + (activeVeh ? activeVeh.camHeight : 2.8);
     const desiredX = this.playerX + dx;
     const desiredZ = this.playerZ + dz;
     const groundClear = this.world.groundHeightAt(desiredX, desiredZ) + 1.6;
@@ -838,6 +960,9 @@ export class TerraEngine {
       nearWaterfall: wfDist < 34,
       inWater: this.inWater,
       gliding: this.gliding,
+      activeVehicle: this.activeVehicleKind,
+      nearbyPrompt: this.nearbyPrompt,
+      coins: this.coins,
       fps: this.currentFps,
       engineStats: { ...this.chunkManager.stats },
     });
@@ -920,10 +1045,19 @@ export class TerraEngine {
         this.windZ,
       );
       // Couple Fog density dynamically with Draw Distance slider so horizon always hides unloaded edge smoothly
-      const distFogScale = 320 / Math.max(160, this.settings.drawDistance);
-      this.atmosphere.fog.density *= Math.pow(distFogScale, 0.9);
+      const distFogScale = 420 / Math.max(200, this.settings.drawDistance);
+      this.atmosphere.fog.density *= Math.pow(distFogScale, 0.88);
       const wl = this.atmosphere.getWeatherLevels();
       if (wl.thunderTriggered) this.audio.playThunder();
+
+      this.civilization.update(
+        dt,
+        this.elapsed,
+        this.world,
+        this.playerX,
+        this.playerZ,
+        this.atmosphere.dayLightFactor,
+      );
 
       this.water.update(
         this.elapsed,
@@ -986,6 +1120,7 @@ export class TerraEngine {
     window.clearTimeout(this.frameId);
     this.unbindEvents();
     this.chunkManager.dispose();
+    this.civilization.dispose();
     this.water.dispose();
     this.atmosphere.dispose();
     this.character.dispose();

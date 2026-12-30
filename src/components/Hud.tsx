@@ -5,6 +5,7 @@ import {
   Cloud,
   CloudRain,
   CloudSnow,
+  Coins,
   Compass,
   EyeOff,
   Gamepad2,
@@ -28,6 +29,7 @@ import type {
   WeatherMode,
   WorldSettings,
 } from '../game/types';
+import { LANDMARK_REGIONS } from '../game/world';
 
 interface HudProps {
   phase: GamePhase;
@@ -38,6 +40,7 @@ interface HudProps {
   onReset: () => void;
   onPause: () => void;
   onOpenGlobe: () => void;
+  onInteract: () => void;
   onUpdateSettings: (patch: Partial<WorldSettings>) => void;
 }
 
@@ -63,6 +66,7 @@ export function Hud({
   onReset,
   onPause,
   onOpenGlobe,
+  onInteract,
   onUpdateSettings,
 }: HudProps) {
   const [dockOpen, setDockOpen] = useState(true);
@@ -121,7 +125,7 @@ export function Hud({
             ENTER WORLD
           </button>
           <div className="text-[11px] tracking-[0.14em] uppercase text-[#eef2f6]/85 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] text-center">
-            WASD / Joystick Move · Shift Sprint · Space Jump / Glide · Drag Look · M Globe · Esc Pause
+            WASD / Joystick Move · Shift Sprint · Space Jump / Glide · F Drive / Shop / Home · M Globe · Esc Pause
           </div>
         </div>
       </div>
@@ -169,6 +173,11 @@ export function Hud({
                 <span className="text-white/20">|</span>
                 <div className="text-[11px] tabular-nums text-[#f2dfb7]">
                   {formatClock(hud.timeOfDay)}
+                </div>
+                <span className="text-white/20">|</span>
+                <div className="flex items-center gap-1 text-[11px] tabular-nums text-[#f5d27a]">
+                  <Coins size={12} className="text-[#f5c451]" />
+                  <span>{hud.coins}</span>
                 </div>
                 <span className="text-white/20">|</span>
                 <div className="flex items-center gap-1 text-[11px] capitalize text-slate-200">
@@ -257,7 +266,20 @@ export function Hud({
                   </div>
                 </div>
               )}
-              {(hud.gliding || hud.inWater || hud.nearWaterfall) && (
+              {(hud.activeVehicle || hud.nearbyPrompt) && (
+                <button
+                  onClick={onInteract}
+                  className="pointer-events-auto flex items-center gap-2 rounded-full border border-[#e5b35c]/70 bg-[#0d1a29]/90 hover:bg-[#d99b43] hover:text-[#101822] px-4 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#f7e2b5] shadow-lg transition-colors cursor-pointer"
+                >
+                  <span className="rounded bg-[#e5b35c]/25 px-1.5 py-0.5 text-[10px]">F</span>
+                  <span>
+                    {hud.activeVehicle
+                      ? `Exit ${hud.activeVehicle}`
+                      : hud.nearbyPrompt?.label}
+                  </span>
+                </button>
+              )}
+              {(hud.gliding || hud.inWater || hud.nearWaterfall) && !hud.activeVehicle && (
                 <div className="rounded-full border border-white/15 bg-[#0a131f]/78 px-3 py-0.5 text-[10px] uppercase tracking-[0.16em] text-[#f4e4c4]">
                   {hud.gliding
                     ? 'Gliding · Space Stow'
@@ -405,8 +427,8 @@ export function Hud({
                       </span>
                       <input
                         type="range"
-                        min={180}
-                        max={480}
+                        min={220}
+                        max={760}
                         step={20}
                         value={settings.drawDistance}
                         onChange={(e) =>
@@ -547,7 +569,7 @@ export function Hud({
             <h2 className="text-lg font-semibold tracking-wider text-[#f7eedc]">Expedition Paused</h2>
             <p className="mt-1 text-xs text-slate-400 tabular-nums">
               {hud.regionName} · {hud.distanceTraveledKm.toFixed(2)} km traveled ·{' '}
-              {hud.landmarksVisited.length}/8 landmarks visited
+              {hud.landmarksVisited.length}/{LANDMARK_REGIONS.length} destinations visited
             </p>
             <div className="mt-5 flex flex-col gap-2">
               <button
@@ -588,6 +610,7 @@ export function Hud({
               </div>
               <div>
                 <span className="text-slate-200">Drag / Q / E</span> Look ·{' '}
+                <span className="text-slate-200">F</span> Drive / Shop / Home ·{' '}
                 <span className="text-slate-200">V</span> Camera ·{' '}
                 <span className="text-slate-200">M</span> Globe
               </div>

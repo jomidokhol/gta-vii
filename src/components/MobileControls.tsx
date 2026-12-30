@@ -1,11 +1,13 @@
-import { Camera, Feather, Globe, Zap } from 'lucide-react';
+import { Camera, Car, Feather, Globe, Zap } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 interface MobileControlsProps {
   visible: boolean;
   gliding: boolean;
+  actionLabel?: string | null;
   onMoveVector: (x: number, y: number, sprinting: boolean) => void;
   onJumpOrGlide: () => void;
+  onInteract?: () => void;
   onCycleCamera: () => void;
   onOpenGlobe: () => void;
 }
@@ -15,8 +17,10 @@ const STICK_RADIUS = 46;
 export function MobileControls({
   visible,
   gliding,
+  actionLabel,
   onMoveVector,
   onJumpOrGlide,
+  onInteract,
   onCycleCamera,
   onOpenGlobe,
 }: MobileControlsProps) {
@@ -134,6 +138,20 @@ export function MobileControls({
             <Camera size={17} />
           </button>
         </div>
+
+        {actionLabel && onInteract && (
+          <button
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              onInteract();
+            }}
+            aria-label={actionLabel}
+            className="flex items-center gap-1.5 rounded-full border border-[#f5e6c8]/70 bg-[#d99b43]/92 px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#101822] shadow-xl active:scale-95 transition-transform"
+          >
+            <Car size={14} />
+            <span>{actionLabel}</span>
+          </button>
+        )}
 
         <button
           onPointerDown={(e) => {
