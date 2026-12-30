@@ -1,0 +1,6 @@
+{
+  "name": "Terra Odyssey",
+  "description": "An open-world cinematic 3D Earth adventure and travel game featuring PBR materials, soft shadows, procedural HDRI lighting, planar water reflections, waterfalls, rivers, volumetric fog, dynamic rain and snow weather, wildlife, and physics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
